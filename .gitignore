@@ -31,8 +31,7 @@ src/web/web-files.ts
 # React dashboard build output
 src/web/dist/app/
 
-# Bun
-bun.lock
+# Bun — bun.lock is committed, for reproducible release builds
 
 !.env.schema
 

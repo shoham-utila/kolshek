@@ -5,6 +5,7 @@
 # Environment variables:
 #   KOLSHEK_INSTALL_DIR  Override install location (default: $env:LOCALAPPDATA\kolshek)
 #   KOLSHEK_VERSION      Install a specific version (default: latest)
+#   KOLSHEK_ALLOW_UNVERIFIED=1  Install even if the download can't be checksum-verified
 
 $ErrorActionPreference = 'Stop'
 
@@ -107,13 +108,35 @@ try {
 $ChecksumUrl = "$DownloadUrl.sha256"
 $ChecksumFile = Join-Path $TmpDir "checksum.sha256"
 
+# Abort unless opted out — otherwise omitting the .sha256 asset disables verification
+function Write-Unverified {
+    param($Reason)
+    if ($env:KOLSHEK_ALLOW_UNVERIFIED -eq '1') {
+        Write-Warn $Reason
+        Write-Warn "Continuing unverified (KOLSHEK_ALLOW_UNVERIFIED=1)."
+    } else {
+        Write-Err "SECURITY: $Reason"
+        Write-Err "Aborting. Set KOLSHEK_ALLOW_UNVERIFIED=1 to install without verification,"
+        Write-Err "or download manually: https://github.com/$Repo/releases/tag/$Tag"
+        Remove-Item $TmpDir -Recurse -Force -ErrorAction SilentlyContinue
+        exit 1
+    }
+}
+
+# Only the download may fail softly; a bad hash below is a failure, not a missing asset
+$OldProgress = $ProgressPreference
+$ChecksumDownloaded = $true
 try {
-    $OldProgress = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
     Invoke-WebRequest -Uri $ChecksumUrl -OutFile $ChecksumFile -UseBasicParsing
+} catch {
+    $ChecksumDownloaded = $false
+} finally {
     $ProgressPreference = $OldProgress
-    $ExpectedLine = (Get-Content $ChecksumFile -Raw).Trim()
-    $Expected = $ExpectedLine.Split(' ')[0].ToLower()
+}
+
+if ($ChecksumDownloaded) {
+    $Expected = (((Get-Content $ChecksumFile -Raw).Trim() -split '\s+')[0]).ToLower()
     $Actual = (Get-FileHash -Path $TmpFile -Algorithm SHA256).Hash.ToLower()
 
     if ($Expected -ne $Actual) {
@@ -125,8 +148,8 @@ try {
         exit 1
     }
     Write-Done "Checksum verified"
-} catch {
-    Write-Warn "No checksum file available for this release. Skipping verification."
+} else {
+    Write-Unverified "No checksum file available for this release."
 }
 
 # --- Install binary ---

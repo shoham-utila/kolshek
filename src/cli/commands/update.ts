@@ -11,6 +11,7 @@ import {
   jsonSuccess,
   printError,
   info,
+  warn,
   success,
   createSpinner,
   ExitCode,
@@ -75,7 +76,8 @@ export function registerUpdateCommand(program: Command): void {
     .command("update")
     .description("Update KolShek to the latest release")
     .option("--check", "Only check for updates without installing")
-    .action(async (opts: { check?: boolean }) => {
+    .option("--allow-unverified", "Install even if the release has no SHA256 checksum")
+    .action(async (opts: { check?: boolean; allowUnverified?: boolean }) => {
       const currentVersion = pkg.version;
       const binaryName = getBinaryName();
 
@@ -229,8 +231,19 @@ export function registerUpdateCommand(program: Command): void {
           process.exit(ExitCode.Error);
           return;
         }
+      } else if (opts.allowUnverified) {
+        warn("No checksum in this release. Installing unverified (--allow-unverified).");
       } else {
-        info("Note: No checksum file in this release. Skipping integrity verification.");
+        // Fail closed — otherwise omitting the .sha256 asset disables verification
+        spinner.stop();
+        printError("CHECKSUM_MISSING", "This release has no SHA256 checksum file, so the download cannot be verified.", {
+          suggestions: [
+            `Download manually from ${release.html_url}`,
+            "Re-run with --allow-unverified to install anyway",
+          ],
+        });
+        process.exit(ExitCode.Error);
+        return;
       }
 
       // Replace the current binary
