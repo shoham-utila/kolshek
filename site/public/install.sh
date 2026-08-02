@@ -6,6 +6,7 @@
 # Environment variables:
 #   KOLSHEK_INSTALL_DIR  Override install location (default: ~/.local/bin)
 #   KOLSHEK_VERSION      Install a specific version (default: latest)
+#   KOLSHEK_ALLOW_UNVERIFIED=1  Install even if the download can't be checksum-verified
 set -eu
 
 # Detect non-interactive execution (e.g., inside an AI coding agent)
@@ -168,6 +169,19 @@ download "$DOWNLOAD_URL" "$TMPDIR/$BINARY_NAME" || {
 
 # --- Verify checksum ---
 
+# Abort unless opted out — otherwise omitting the .sha256 asset disables verification
+unverified() {
+  if [ "${KOLSHEK_ALLOW_UNVERIFIED:-}" = "1" ]; then
+    warn "$1"
+    warn "Continuing unverified (KOLSHEK_ALLOW_UNVERIFIED=1)."
+  else
+    error "SECURITY: $1"
+    error "Aborting. Set KOLSHEK_ALLOW_UNVERIFIED=1 to install without verification,"
+    error "or download manually: https://github.com/$REPO/releases/tag/$TAG"
+    exit 1
+  fi
+}
+
 CHECKSUM_URL="${DOWNLOAD_URL}.sha256"
 if download "$CHECKSUM_URL" "$TMPDIR/checksum.sha256" 2>&1; then
   if [ -n "$CHECKSUM_CMD" ]; then
@@ -186,10 +200,10 @@ if download "$CHECKSUM_URL" "$TMPDIR/checksum.sha256" 2>&1; then
     fi
     success "Checksum verified"
   else
-    warn "No sha256sum or shasum found — skipping checksum verification."
+    unverified "No sha256sum or shasum found, so the download cannot be verified."
   fi
 else
-  warn "No checksum file available for this release. Skipping verification."
+  unverified "No checksum file available for this release."
 fi
 
 # --- Install binary ---

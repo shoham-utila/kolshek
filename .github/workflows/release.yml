@@ -38,7 +38,7 @@ jobs:
         with:
           bun-version: "1.3.2"
 
-      - run: bun install
+      - run: bun install --frozen-lockfile
 
       - name: Build SPA and generate embedded files
         run: |
